@@ -62,7 +62,8 @@
     "handbook@handbook": true,
     "snotes@snotes": true,
     "infra@dotfiles": true,
-    "mail@dotfiles": true
+    "mail@dotfiles": true,
+    "1password@1password": true
   },
   "extraKnownMarketplaces": {
     "zotero-librarian": {
@@ -87,6 +88,12 @@
       "source": {
         "source": "directory",
         "path": "/Users/davide/Code/dotfiles"
+      }
+    },
+    "1password": {
+      "source": {
+        "source": "github",
+        "repo": "1Password/1password-claude-plugin"
       }
     }
   },
