@@ -1,0 +1,287 @@
+## battery health and state: cycles, capacity, power draw, next 100% charge
+#@needs ioreg plutil system_profiler log
+# Usage: x battery
+#
+# Shows what macOS knows about the internal battery: cycle count against the
+# rated cycle life, the condition and maximum capacity System Settings
+# reports, the real full-charge capacity against design capacity, the
+# current charge, voltage, current and power, the charger, and any power
+# the USB-C ports are supplying to other devices.
+#
+# With a charge limit set (Battery settings), macOS still lifts it now and
+# then and charges to 100% so the battery gauge stays accurate: at least
+# every 21 days, after 3 days without a rested voltage reading, or right
+# after a deep discharge when the capacity estimate is old. The "Full charge"
+# section shows the limit, the last 100%, each rule's state and when the
+# next forced charge is due. It reads the system log, which takes a second.
+
+# Sources: the AppleSmartBattery IORegistry entry (ioreg -a, read key by key
+# with plutil, which also turns its unsigned 64-bit amperages back into
+# signed ones) and system_profiler for the condition and the user-facing
+# maximum capacity, which ioreg doesn't carry. Units: mAh, mV, mA, mW,
+# minutes (65535 = still estimating). Temperature and LifetimeData are shown
+# only when the OS publishes them (it doesn't on current macOS).
+#
+# Forced full charges: how powerd decides. Reverse-engineered from
+# /System/Library/CoreServices/powerd.bundle/powerd on macOS 27.2.1 (26B131),
+# arm64e slice, with Ghidra; addresses below are in that slice. An update can
+# change any of it: re-check with lipo -thin arm64e + Ghidra headless,
+# starting from the strings these notes quote.
+#
+# BatteryGaugingAccuracyManager (log category com.apple.powerd:batterygauging)
+# keeps the battery gauge calibrated by lifting the charge limit now and then.
+# Its state lives in com.apple.powerd.batterygauging (root only), so x reads
+# it back from the log.
+#
+# Ticks. periodicActions (0x1000512f4) runs on a com.apple.alarm timer every
+# 60 min, or every 5 min, waking the Mac, while on AC above 95% and not yet
+# full. Each tick:
+#   1. sync the gauge's per-pack readings (DOD0, Qmax, bottom OCV); when DOD0
+#      changes, lastDOD0Update = now. Writes the DOD0 rule's result to SMC key
+#      'bvt0'; that write fails on this Mac (0xe00002f0, unsupported) and is
+#      logged as "Failed to write SMC key 62767430".
+#   2. if the battery reports fully charged: lastFullChargeDate = now, the
+#      pending attempt is cleared ("FC detected, updating lastFullyCharge").
+#   3. periodicChargeToFullCheck: run the policy if 12 h (43200 s, 0x1000788d0)
+#      have passed since the last run ("run gauging mitigation policy").
+# The policy also runs at boot and when AC is plugged or unplugged.
+#
+# Policy (handleBatteryStateDataUpdate, 0x1000549dc): request a full charge if
+# any rule fires.
+#   21-day rule (disableSystemSocLimitPolicy, 0x1000520dc): now -
+#     lastFullChargeDate > 1814400 s (0x1000788d8). The first time it fires it
+#     sets lastAttemptedFullChargeDate = now. If a later run finds that attempt
+#     older than 12 h with no full charge seen, it gives up: lastFullChargeDate
+#     = now, so the timer restarts and the next run says "too recent". A
+#     request so lasts at most about 24 h; miss it and the next is 21 days on.
+#   DOD0 rule (_chargeToFullDueToDOD0:time:, 0x100050664): no new DOD0 (a
+#     rested open-circuit-voltage reading) for 259200 s = 3 days (0x1000788c0).
+#   Qmax rule (_chargeToFullDueToQMax:time:, 0x10004fb40): only if Qmax hasn't
+#     changed for 1209600 s = 14 days (0x1000788b0). Then, on batteries that
+#     support a "usable bottom OCV", fire once one is captured; otherwise fire
+#     when the last qualified Qmax measurement had a DOD of at least 50001
+#     (raw gauge units) and was under 108000 s = 30 h ago (0x1000788b8). It
+#     never asks for a discharge: it waits for one to happen, then charges to
+#     full to complete the measurement. Here the gauge reports DOD 0, so it
+#     keeps logging "dod0 at last qual Qmax was too small (0)".
+#
+# Acting on it. Off -> on logs "ChargeToFull Enabled"; chargeControl
+# (0x1000577d4) adds an override named PowerD_BatteryGaugingMitigation to the
+# charge-limit overrides and posts com.apple.system.powersources.
+# chargingtofulloverride, so on AC the Mac charges to 100%. On -> off logs
+# "ChargeToFull Disabled" and removes it; the limit is back in force.
+#
+# Nothing here discharges the battery. Charge-limit policies do carry a
+# "drain" flag (ChargeCtrlPolicy, chargeSocLimitDrain), but it is set only by
+# the limit's clients over XPC (0x100059c5c); the gauging code never sets it
+# and shows no notification.
+#
+# What x shows. Last 100%: the "FC detected" time, or the newest "Last full
+# charge date was N days ago" line minus N days (about +-1 h; after a give-up
+# it's the give-up time, not a real full charge). Next 100%: the earlier of
+# the 21-day and DOD0 due dates; the request then happens at the next policy
+# run (12-hourly, or a plug-in), and the charge needs AC. The Qmax rule
+# depends on future use, so it's shown as a state, not a date. The limit comes
+# from PowerUIAgent's "Limiting charging to N% SoC", logged while on AC.
+
+emulate -L zsh
+setopt extended_glob
+zmodload -F zsh/datetime b:strftime p:EPOCHSECONDS
+(( $# )) && { _x_help battery; return }
+
+local reg sp
+reg=$(ioreg -rn AppleSmartBattery -a 2>/dev/null)
+if [[ -z $reg ]] || ! plutil -extract 0 raw -o - - <<<$reg &>/dev/null; then
+    _x_err "No internal battery found."
+    return 1
+fi
+sp=$(system_profiler SPPowerDataType -json 2>/dev/null)
+
+# _x_battery_val <keypath> [plist]: a scalar from the battery entry, or nothing.
+_x_battery_val() {
+    plutil -extract "0.$1" raw -o - - <<<${2:-$reg} 2>/dev/null
+}
+# _x_battery_hm <minutes>: 3:07, or nothing while macOS is still estimating.
+_x_battery_hm() {
+    [[ $1 == <-> ]] && (( $1 > 0 && $1 < 65535 )) && printf '%d:%02d' $(( $1 / 60 )) $(( $1 % 60 ))
+}
+
+local cycles rated cond maxpct design nominal fcc raw soc mv ma mw
+cycles=$(_x_battery_val CycleCount)
+rated=$(_x_battery_val DesignCycleCount9C)
+design=$(_x_battery_val BatteryData.DesignCapacity)
+nominal=$(_x_battery_val BatteryData.NominalChargeCapacity)
+fcc=$(_x_battery_val BatteryData.AppleRawMaxCapacity)
+raw=$(_x_battery_val BatteryData.AppleRawCurrentCapacity)
+soc=$(_x_battery_val CurrentCapacity)
+mv=$(_x_battery_val Voltage)
+ma=$(_x_battery_val InstantAmperage)
+[[ -n $ma ]] || ma=$(_x_battery_val Amperage)
+if [[ -n $sp ]]; then
+    cond=$(plutil -extract SPPowerDataType.0.sppower_battery_health_info.sppower_battery_health raw -o - - <<<$sp 2>/dev/null)
+    maxpct=$(plutil -extract SPPowerDataType.0.sppower_battery_health_info.sppower_battery_health_maximum_capacity raw -o - - <<<$sp 2>/dev/null)
+fi
+[[ $cond == Good ]] && cond=Normal      # what System Settings calls it
+
+_x_heading "Health"
+if [[ -n $cycles ]]; then
+    if [[ $rated == <1-> ]]; then
+        _x_row cycles "$cycles of $rated rated ($(printf '%.1f' $(( 100.0 * cycles / rated )))% used)"
+    else
+        _x_row cycles $cycles
+    fi
+fi
+[[ -n $cond ]] && _x_row condition $cond
+[[ -n $maxpct ]] && _x_row "max capacity" "$maxpct (what System Settings shows)"
+if [[ $design == <1-> && $fcc == <-> ]]; then
+    _x_row "full charge" "$fcc of $design mAh design ($(printf '%.1f' $(( 100.0 * fcc / design )))%)"
+fi
+if [[ $design == <1-> && $nominal == <-> ]]; then
+    _x_row nominal "$nominal mAh ($(printf '%.1f' $(( 100.0 * nominal / design )))%)"
+fi
+
+local ext charging full left state
+ext=$(_x_battery_val ExternalConnected)
+charging=$(_x_battery_val IsCharging)
+full=$(_x_battery_val FullyCharged)
+if [[ $charging == true ]]; then
+    state=charging left=$(_x_battery_hm $(_x_battery_val AvgTimeToFull))
+    [[ -n $left ]] && left="$left to full"
+elif [[ $full == true ]]; then
+    state="fully charged"
+elif [[ $ext == true ]]; then
+    state="on AC, not charging"
+else
+    state=discharging left=$(_x_battery_hm $(_x_battery_val TimeRemaining))
+    [[ -n $left ]] && left="$left left"
+fi
+
+print
+_x_heading "Now"
+_x_row charge "$soc%${raw:+ ($raw mAh)}, $state${left:+, $left}"
+if [[ $mv == <-> && $ma == (|-)<-> ]]; then
+    mw=$(( mv * ma / 1000 ))
+    _x_row power "$(printf '%.2f V, %+.2f A, %+.1f W' $(( mv / 1000.0 )) $(( ma / 1000.0 )) $(( mw / 1000.0 )))"
+fi
+local temp=$(_x_battery_val Temperature)
+[[ $temp == <-> ]] && _x_row temperature "$(printf '%.1f' $(( temp / 100.0 ))) °C"
+
+if [[ $ext == true ]]; then
+    local watts name
+    watts=$(_x_battery_val AdapterDetails.Watts)
+    name=$(_x_battery_val AdapterDetails.Name)
+    _x_row charger "${name:-adapter}${watts:+, $watts W}"
+else
+    _x_row charger "not connected"
+fi
+
+# Power the Mac is supplying through its ports (a phone charging off it).
+# FedDetails is indexed by port, PortIndex counting from 1.
+local -i i n=$(_x_battery_val PowerOutDetails 2>/dev/null)
+local w v a port vid pid dev
+for (( i = 0; i < n; i++ )); do
+    w=$(_x_battery_val PowerOutDetails.$i.Watts)
+    [[ $w == <1-> ]] || continue
+    v=$(_x_battery_val PowerOutDetails.$i.ConfiguredVoltage)
+    a=$(_x_battery_val PowerOutDetails.$i.Current)
+    port=$(_x_battery_val PowerOutDetails.$i.PortIndex)
+    vid=$(_x_battery_val FedDetails.$(( port - 1 )).FedVendorID)
+    pid=$(_x_battery_val FedDetails.$(( port - 1 )).FedProductID)
+    dev=
+    [[ $vid == <1-> ]] && dev=$(printf ', device %04x:%04x' $vid $pid)
+    _x_row "port $port out" "$(printf '%.1f W (%.1f V, %.2f A)' $(( w / 1000.0 )) $(( v / 1000.0 )) $(( a / 1000.0 )))$dev"
+done
+
+# Forced full charges: see the notes at the top for the rules.
+local -a lines
+local pred='(process == "powerd" AND category == "batterygauging" AND (eventMessage CONTAINS "full charge date" OR eventMessage BEGINSWITH "FC detected" OR eventMessage CONTAINS "Request" OR eventMessage CONTAINS "DOD0 change" OR eventMessage CONTAINS[c] "qmax" OR eventMessage CONTAINS "bottom OCV" OR eventMessage BEGINSWITH "periodicChargeToFullCheck run")) OR (process == "PowerUIAgent" AND eventMessage BEGINSWITH "Limiting charging to")'
+local win
+for win in 1d 8d; do
+    lines=(${(f)"$(/usr/bin/log show --last $win --predicate $pred --style compact 2>/dev/null)"})
+    (( ${lines[(I)*(full charge date|FC detected)*]} )) && break
+done
+local line limit approx qmax
+local -i t lastfc dod0 sysreq packreq lastrun
+local -F days
+for line in $lines; do
+    [[ $line == (#b)([0-9](#c4)-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9])* ]] || continue
+    strftime -r -s t '%Y-%m-%d %H:%M:%S' $match[1] 2>/dev/null || continue
+    case $line in
+        *'FC detected'*)
+            lastfc=t approx= sysreq=0 ;;
+        *'Last full charge date was '(#b)([0-9.]##)' days ago'*)
+            days=$match[1] lastfc=$(( t - days * 86400 )) approx=1 ;;
+        *'System Level Request:'(#b)([0-9]##)*)
+            sysreq=$match[1] ;;
+        *'Charge To Full Request: '(#b)([0-9]##)*)
+            packreq=$match[1] ;;
+        *'Last DOD0 change '(#b)([0-9.]##)' days ago'*)
+            days=$match[1] dod0=$(( t - days * 86400 )) ;;
+        *'periodicChargeToFullCheck run'*)
+            lastrun=t ;;
+        *'Last Qmax change was '(#b)([0-9.]##)' days ago'*)
+            days=$match[1] t=$(( t + (14 - days) * 86400 ))
+            qmax="up to date, stale from $(strftime '%Y-%m-%d' $t)" ;;
+        *'dod0 at last qual Qmax was too small'*)
+            qmax="stale, waiting for a deep discharge" ;;
+        *'last qualQmax was too long ago'*)
+            qmax="stale, last deep discharge over 30 h ago" ;;
+        *'Usable bottom OCV'*'has not captured'*)
+            qmax="stale, waiting for a rested reading near empty" ;;
+        *'charge to full now'*)
+            qmax="deep discharge seen, asking for a full charge" ;;
+        *'Limiting charging to '(#b)([0-9]##)'%'*)
+            limit=$match[1] ;;
+    esac
+done
+
+# _x_battery_when <epoch>: "2026-12-10 08:36 (in 1.9 days)" or "(since …)".
+_x_battery_when() {
+    local -F d=$(( ($1 - EPOCHSECONDS) / 86400.0 ))
+    if (( d >= 0 )); then
+        printf '%s (in %.1f days)' "$(strftime '%Y-%m-%d %H:%M' $1)" $d
+    else
+        printf 'since %s (%.1f days)' "$(strftime '%Y-%m-%d %H:%M' $1)" $(( -d ))
+    fi
+}
+
+print
+_x_heading "Full charge"
+[[ -n $limit ]] && _x_row limit "charging stops at $limit%"
+if (( lastfc )); then
+    _x_row "last 100%" "${approx:+about }$(strftime '%Y-%m-%d %H:%M' $lastfc), $(printf '%.1f' $(( (EPOCHSECONDS - lastfc) / 86400.0 ))) days ago"
+fi
+local -i due21 duedod next
+(( lastfc )) && { due21=$(( lastfc + 21 * 86400 )); _x_row "21-day rule" "due $(_x_battery_when $due21)" }
+(( dod0 ))   && { duedod=$(( dod0 + 3 * 86400 ));   _x_row "DOD0 rule"   "due $(_x_battery_when $duedod), resets at every rested reading" }
+[[ -n $qmax ]] && _x_row "Qmax rule" $qmax
+if (( sysreq || packreq )); then
+    _x_row "next 100%" "requested now: charges to 100% while on AC"
+elif (( due21 || duedod )); then
+    next=$(( due21 && duedod ? (due21 < duedod ? due21 : duedod) : due21 + duedod ))
+    if (( next <= EPOCHSECONDS )); then
+        local nextrun=
+        if (( lastrun )); then
+            while (( lastrun <= EPOCHSECONDS )); do (( lastrun += 43200 )); done
+            nextrun=" (next check $(strftime '%Y-%m-%d %H:%M' $lastrun))"
+        fi
+        _x_row "next 100%" "due, at the next plug-in or 12-hour check$nextrun"
+    else
+        _x_row "next 100%" "about $(_x_battery_when $next), then on AC"
+    fi
+else
+    _x_row "next 100%" "unknown: powerd logged no full-charge check in the last 8 days"
+fi
+
+print
+_x_heading "Pack"
+local gauge fw cell serial
+gauge=$(_x_battery_val DeviceName)
+serial=$(_x_battery_val Serial)
+if [[ -n $sp ]]; then
+    fw=$(plutil -extract SPPowerDataType.0.sppower_battery_model_info.sppower_battery_firmware_version raw -o - - <<<$sp 2>/dev/null)
+    cell=$(plutil -extract SPPowerDataType.0.sppower_battery_model_info.sppower_battery_cell_revision raw -o - - <<<$sp 2>/dev/null)
+fi
+_x_row gauge "${gauge:-unknown}${fw:+, firmware $fw}${cell:+, cell revision $cell}"
+[[ -n $serial ]] && _x_row serial $serial
+return 0
