@@ -177,7 +177,7 @@ format and recovery without them:
 ### Drive remotes
 
 Each rclone remote is one item in the 1Password vault `X_GDRIVE_OP_VAULT`
-(default `x-gdrive`). The item title is the remote name, and the fields are
+(default `tool-gdrive`). The item title is the remote name, and the fields are
 `client id`, `client secret` (a Google OAuth client of type Desktop app),
 `scope` and `used for`.
 

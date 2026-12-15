@@ -41,7 +41,7 @@
 #   -r remote   the rclone remote, for every command (default X_GDRIVE_REMOTE)
 #
 # Each rclone remote is described by one item in the 1Password vault
-# X_GDRIVE_OP_VAULT (default "x-gdrive"): title = remote name, fields
+# X_GDRIVE_OP_VAULT (default "tool-gdrive"): title = remote name, fields
 # "client id", "client secret" and "scope" (drive.file, drive, drive.readonly,
 # drive.appfolder or drive.metadata.readonly). Change them in 1Password and run
 # `x gdrive -r <name> login` to apply. Remote paths are relative to the Drive root ("Photos/2019").
@@ -60,7 +60,7 @@ local -a xg_scopes=(drive.file drive drive.readonly drive.appfolder drive.metada
 # setting is asked for.
 local -a o_remote
 zparseopts -D -F -- r:=o_remote || return 1
-_x_ask_config X_GDRIVE_OP_VAULT "1Password vault for Google Drive OAuth clients" x-gdrive || return
+_x_ask_config X_GDRIVE_OP_VAULT "1Password vault for Google Drive OAuth clients" tool-gdrive || return
 (( $#o_remote )) ||
     _x_ask_config X_GDRIVE_REMOTE "Default Google Drive remote for x gdrive" drive || return
 local xg_remote=${o_remote[2]:-$X_GDRIVE_REMOTE}

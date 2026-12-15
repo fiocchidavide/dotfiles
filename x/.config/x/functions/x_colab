@@ -187,7 +187,7 @@ _x_colab_token() {
         return 1
     fi
     _x_colab_find_repo || return
-    _x_ask_config X_COLAB_OP_VAULT "1Password vault for Colab repo tokens" x-colab || return
+    _x_ask_config X_COLAB_OP_VAULT "1Password vault for Colab repo tokens" tool-colab || return
     if ! op vault get $X_COLAB_OP_VAULT >/dev/null 2>&1; then
         _x_ask_yn "Create the 1Password vault '$X_COLAB_OP_VAULT' for repo tokens?" || {
             _x_warn "Stopped; nothing was created."
@@ -240,7 +240,7 @@ _x_colab_token() {
 
 _x_colab_clone() {
     _x_colab_find_repo || return
-    _x_ask_config X_COLAB_OP_VAULT "1Password vault for Colab repo tokens" x-colab || return
+    _x_ask_config X_COLAB_OP_VAULT "1Password vault for Colab repo tokens" tool-colab || return
     _x_colab_need_runtime || return
     local kept tok
     kept=$(_x_spin -t "Reading the token from 1Password" _x_colab_kept)
@@ -294,7 +294,7 @@ _x_colab_up() {
     local access=read
     (( $#o_write )) && access=write
     _x_colab_find_repo || return
-    _x_ask_config X_COLAB_OP_VAULT "1Password vault for Colab repo tokens" x-colab || return
+    _x_ask_config X_COLAB_OP_VAULT "1Password vault for Colab repo tokens" tool-colab || return
     if _x_spin -t "Looking for a kept $access token" _x_colab_usable $access; then
         _x_ok "Using the $access token kept in 1Password."
     else
@@ -325,7 +325,7 @@ _x_colab_tokens() {
         "")     ;;
         *)      _x_help colab tokens; return ;;
     esac
-    _x_ask_config X_COLAB_OP_VAULT "1Password vault for Colab repo tokens" x-colab || return
+    _x_ask_config X_COLAB_OP_VAULT "1Password vault for Colab repo tokens" tool-colab || return
     local kept repo access expires left
     kept=$(_x_spin -t "Reading tokens from 1Password" _x_colab_kept_all) || return
     if [[ -z $kept ]]; then
@@ -345,7 +345,7 @@ _x_colab_tokens() {
 
 _x_colab_status() {
     _x_colab_find_repo || return
-    _x_ask_config X_COLAB_OP_VAULT "1Password vault for Colab repo tokens" x-colab || return
+    _x_ask_config X_COLAB_OP_VAULT "1Password vault for Colab repo tokens" tool-colab || return
     local line kept units dir=/content/$xc_repo hw st left
     line=$(_x_spin -t "Asking Colab about '$xc_repo'" _x_colab_line)
     units=$(_x_spin -t "Asking Colab for compute units" colab usage 2>/dev/null) || units=
@@ -383,7 +383,7 @@ _x_colab_status() {
 }
 
 _x_colab_tokens_prune() {
-    _x_ask_config X_COLAB_OP_VAULT "1Password vault for Colab repo tokens" x-colab || return
+    _x_ask_config X_COLAB_OP_VAULT "1Password vault for Colab repo tokens" tool-colab || return
     local kept today=$(date +%F) repo access expires
     local -a gone
     kept=$(_x_spin -t "Reading tokens from 1Password" _x_colab_kept_all) || return

@@ -35,7 +35,7 @@ X_DATALAB_API_KEY_REF="op://<vault>/<item>/credential"
 # 1Password vault with one item per rclone remote: title = remote name, fields
 # "client id", "client secret", "scope". Scaffold with `x gdrive client new`.
 # Plain x gdrive uses X_GDRIVE_REMOTE unless given -r <remote>.
-X_GDRIVE_OP_VAULT="x-gdrive"
+X_GDRIVE_OP_VAULT="tool-gdrive"
 X_GDRIVE_REMOTE="drive"
 
 # --- x rveil -----------------------------------------------------------------
@@ -48,7 +48,7 @@ X_RVEIL_STAGING=""      # where put seals archives before push
 # --- x colab ----------------------------------------------------------------
 # 1Password vault for the repo tokens x colab token keeps, one item per
 # <owner>/<repo>. Asked for on first use.
-X_COLAB_OP_VAULT="x-colab"
+X_COLAB_OP_VAULT="tool-colab"
 
 # --- x backup ---------------------------------------------------------------
 # restic repository, usually on an x gdrive remote with its own drive.file
