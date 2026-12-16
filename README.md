@@ -25,7 +25,7 @@ runtime, so both work from any clone location.
 | `openlogi` | OpenLogi (Logitech mouse remapping); gesture button runs `x shine` | `~/.config/openlogi/config.toml` |
 | `linearmouse` | LinearMouse (pointer and scrolling) | `~/.config/linearmouse/linearmouse.json` |
 
-Not stow packages: `plugins/` (Claude Code plugins, read in place through `.claude-plugin/marketplace.json`) and `alfred/`.
+Not a stow package: `alfred/`.
 
 **`alfred/`** is Alfred's preferences folder (`Alfred.alfredpreferences`:
 features, appearance, workflows, snippets). Alfred replaces its files on save
