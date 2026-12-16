@@ -50,6 +50,10 @@ X_RVEIL_STAGING=""      # where put seals archives before push
 # <owner>/<repo>. Asked for on first use.
 X_COLAB_OP_VAULT="tool-colab"
 
+# --- x brain ----------------------------------------------------------------
+# Optional: where the brain repo is cloned; empty means ~/Code/brain.
+X_BRAIN_DIR=""
+
 # --- x backup ---------------------------------------------------------------
 # restic repository, usually on an x gdrive remote with its own drive.file
 # client (x gdrive client new restic-mac; x gdrive -r restic-mac login).

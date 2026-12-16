@@ -1,0 +1,58 @@
+## the brain repo: commit what you typed in Obsidian and sync it, or show its sync state
+#@needs git
+# Usage: x brain [sync|status]
+#
+#   x brain          commit what is uncommitted in the brain, pull, push
+#   x brain sync     the same as x brain: commit, pull, push
+#   x brain status   sync state: ahead/behind, uncommitted files, stuck or not
+#
+# The brain's scheduled sync only pulls and pushes, so what you type in
+# Obsidian stays uncommitted until you run x brain. It commits it as typed (a
+# "sync: <host>" commit), pulls, pushes, and says what happened. Exit status 1
+# means it is stuck (it says why and what to do) or the push didn't go
+# through. Offline, it commits here and the scheduled sync pushes later.
+#
+# The brain is X_BRAIN_DIR from config.zsh, ~/Code/brain by default.
+
+# Both forms run the brain's own scripts/sync (commit, status) and pass its
+# output and exit status through unchanged: the brain repo owns the logic.
+
+emulate -L zsh
+
+local brain=${X_BRAIN_DIR:-$HOME/Code/brain}
+brain=${brain/#\~/$HOME}
+local sync=$brain/scripts/sync
+
+_x_brain_script() {
+    if [[ ! -d $brain ]]; then
+        _x_err "No brain at ${brain/#$HOME/~}."
+        _x_info "Clone it there, or set X_BRAIN_DIR in ${X_DIR/#$HOME/~}/config.zsh."
+        return 1
+    fi
+    if [[ ! -x $sync ]]; then
+        _x_err "${sync/#$HOME/~} is missing or not executable."
+        _x_info "Is ${brain/#$HOME/~} the brain repo, and up to date (git -C ${brain/#$HOME/~} pull)?"
+        return 1
+    fi
+}
+
+_x_brain_sync() {
+    (( $# )) && { _x_help brain sync; return }
+    _x_brain_script || return
+    $sync commit
+}
+
+_x_brain_status() {
+    (( $# )) && { _x_help brain status; return }
+    _x_brain_script || return
+    $sync status
+}
+
+local cmd=${1:-}
+(( $# )) && shift
+case $cmd in
+    "")     _x_brain_sync "$@" ;;
+    sync)   _x_brain_sync "$@" ;;
+    status) _x_brain_status "$@" ;;
+    *)      _x_help brain ;;
+esac
