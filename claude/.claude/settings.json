@@ -61,9 +61,10 @@
     "zotero-librarian@zotero-librarian": true,
     "handbook@handbook": true,
     "snotes@snotes": true,
-    "infra@dotfiles": true,
     "mail@dotfiles": true,
-    "1password@1password": true
+    "1password@1password": true,
+    "clangd-lsp@claude-plugins-official": true,
+    "infra@infra": true
   },
   "extraKnownMarketplaces": {
     "zotero-librarian": {
@@ -95,6 +96,17 @@
         "source": "github",
         "repo": "1Password/1password-claude-plugin"
       }
+    },
+    "infra": {
+      "source": {
+        "source": "directory",
+        "path": "/Users/davide/Code/Homelab/infra"
+      }
+    }
+  },
+  "modelSettings": {
+    "claude-opus-5-5": {
+      "effortLevel": "high"
     }
   },
   "voice": {
