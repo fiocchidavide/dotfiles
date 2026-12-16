@@ -21,7 +21,7 @@ runtime, so both work from any clone location.
 | `ssh`     | SSH client config and public key | `~/.ssh/config`, `~/.ssh/id_ed25519.pub` |
 | `ghostty` | Ghostty terminal config | `~/Library/Application Support/com.mitchellh.ghostty/config.ghostty` |
 | `vscode`  | VS Code keybindings | `~/Library/Application Support/Code/User/keybindings.json` |
-| `claude`  | Global Claude Code instructions and settings | `~/.claude/CLAUDE.md`, `~/.claude/settings.json` |
+| `claude`  | Claude Code settings, and a one-line `CLAUDE.md` that imports the global agent instructions from a separate private repo | `~/.claude/CLAUDE.md`, `~/.claude/settings.json` |
 | `openlogi` | OpenLogi (Logitech mouse remapping); gesture button runs `x shine` | `~/.config/openlogi/config.toml` |
 | `linearmouse` | LinearMouse (pointer and scrolling) | `~/.config/linearmouse/linearmouse.json` |
 
