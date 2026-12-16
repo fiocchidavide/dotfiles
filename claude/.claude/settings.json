@@ -59,24 +59,18 @@
     "swift-lsp@claude-plugins-official": true,
     "gopls-lsp@claude-plugins-official": true,
     "zotero-librarian@zotero-librarian": true,
-    "handbook@handbook": true,
     "snotes@snotes": true,
     "mail@dotfiles": true,
     "1password@1password": true,
     "clangd-lsp@claude-plugins-official": true,
-    "infra@infra": true
+    "infra@infra": true,
+    "brain@brain": true
   },
   "extraKnownMarketplaces": {
     "zotero-librarian": {
       "source": {
         "source": "directory",
         "path": "/Users/davide/Code/Projects/zotero-librarian"
-      }
-    },
-    "handbook": {
-      "source": {
-        "source": "directory",
-        "path": "/Users/davide/Code/handbook"
       }
     },
     "snotes": {
@@ -101,6 +95,12 @@
       "source": {
         "source": "directory",
         "path": "/Users/davide/Code/Homelab/infra"
+      }
+    },
+    "brain": {
+      "source": {
+        "source": "directory",
+        "path": "/Users/davide/Code/brain"
       }
     }
   },
