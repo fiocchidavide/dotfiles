@@ -17,8 +17,9 @@
 #   x rveil rm <match>…                  delete archives from the remote
 #   x rveil check [--deep]               compare the index with the remote, offer
 #                                        fixes (--deep: decrypt every archive)
-#   x rveil share <match>                public link and message for a friend,
-#                                        copied to the clipboard
+#   x rveil share [--windows] <match>    public link and message for a friend,
+#                                        copied to the clipboard (--windows: for
+#                                        a friend on Windows)
 #   x rveil seal [-o out] <path>         a local archive, not indexed
 #   x rveil open [-C dir] <file>         extract a local archive
 #
@@ -318,10 +319,12 @@ _x_rveil_check() {
 }
 
 _x_rveil_share() {
+    local -a f_windows
+    zparseopts -D -E -F -- -windows=f_windows || return 1
     (( $# == 1 )) || { _x_help rveil share; return }
     local id message
     id=$(_x_rveil_one $1) || return
-    message=$(_x_rveil_run share -- $id) || return
+    message=$(_x_rveil_run share $f_windows -- $id) || return
     print -r -- $message
     if [[ -t 1 ]] && (( $+commands[pbcopy] )); then
         print -rn -- $message | pbcopy

@@ -35,8 +35,8 @@ case $sub in
     push)   _arguments '-n[list what would be pushed]' '*:staged archive:_x_rveil_staged' ;;
     ls)     _arguments '-l[show archive ids]' '1:archive:_x_rveil_archives' ;;
     get)    _arguments '-C[folder to extract into]:directory:_files -/' '1:archive:_x_rveil_archives' ;;
-    key|share)
-            _arguments '1:archive:_x_rveil_archives' ;;
+    key)    _arguments '1:archive:_x_rveil_archives' ;;
+    share)  _arguments '--windows[the friend is on Windows]' '1:archive:_x_rveil_archives' ;;
     rm)     _arguments '*:archive:_x_rveil_archives' ;;
     rekey)  _arguments '--from[every archive under this key]:key id:' '*:archive:_x_rveil_archives' ;;
     check)  _arguments '--deep[download and decrypt every archive]' ;;
