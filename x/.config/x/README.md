@@ -250,10 +250,17 @@ sleeps at night, and run by hand the repository password can come from
   (and other machines' remotes can't see it). Set it up with
   `x gdrive client new restic-mac`, then `x gdrive -r restic-mac login`, then
   `x backup init`.
-- **What**: `X_BACKUP_SOURCES`, minus `X_BACKUP_EXCLUDES`, folders tagged with
-  `CACHEDIR.TAG`, and folders containing a `.nobackup` file.
-- **Password**: `X_BACKUP_PASSWORD_REF`. restic runs `op read` itself through
-  `--password-command`, so the password is never in argv or the environment.
+- **What**: `X_BACKUP_SOURCES`, minus what `backup-excludes.txt` lists, folders
+  tagged with `CACHEDIR.TAG`, and folders containing a `.nobackup` file. The
+  list is a plain text file next to `config.zsh`, one path or pattern per line,
+  git-ignored because it says what's installed; start from
+  `backup-excludes.txt.example`. Without it, `x backup` stops.
+- **Dry run**: `x backup --dry-run` compares the Mac with the last snapshot and
+  shows how much a backup would upload and the biggest files in it, for
+  spotting what belongs in the list. It uploads nothing.
+- **Password**: `X_BACKUP_PASSWORD_REF`. It's read once, at the start of a
+  run, and handed to restic through a pipe, so it's never in argv or the
+  environment.
   Losing it means losing the backups: it lives in 1Password only.
 - **Retention**: after each backup, snapshots beyond 7 daily, 4 weekly and 12
   monthly are forgotten; their data is pruned once a month (the last prune

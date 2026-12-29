@@ -1,10 +1,12 @@
 ## back up this Mac to Google Drive with restic: encrypted, incremental, by hand
 #@needs restic rclone op
-#@needs-optional curl brew mas
+#@needs-optional curl jq brew mas
 # Usage: x backup [command] …
 #
 #   x backup                        back up now, forget old snapshots, prune when
 #                                   due, and check in with the reminder monitor
+#   x backup --dry-run              show what a backup would upload, and the
+#                                   biggest files in it, without uploading
 #   x backup init                   create the repository (once)
 #   x backup snapshots              list snapshots
 #   x backup ls <snapshot> [path]   list the files in a snapshot
@@ -15,11 +17,11 @@
 #   x backup check [--deep]         verify the repository (default: indexes and 5%
 #                                   of the data; --deep: all of it)
 #
-# Backs up X_BACKUP_SOURCES (minus X_BACKUP_EXCLUDES, folders tagged with
-# CACHEDIR.TAG and folders containing a .nobackup file) to the restic
-# repository X_BACKUP_REPO, usually rclone:<remote>:<path> on a remote set up
-# with `x gdrive -r <remote> login`. restic encrypts on this Mac and uploads
-# only what changed. The repository password is read from 1Password
+# Backs up X_BACKUP_SOURCES (minus what ~/.config/x/backup-excludes.txt lists,
+# folders tagged with CACHEDIR.TAG and folders containing a .nobackup file) to
+# the restic repository X_BACKUP_REPO, usually rclone:<remote>:<path> on a
+# remote set up with `x gdrive -r <remote> login`. restic encrypts on this Mac
+# and uploads only what changed. The repository password is read from 1Password
 # (X_BACKUP_PASSWORD_REF) once at the start of each run, so nothing is stored
 # here.
 #
@@ -131,23 +133,87 @@ _x_backup_inventory() {
     } >| $inv.tmp && mv $inv.tmp $inv
 }
 
+# What to leave out, as restic options in xb_excludes. Without the list it
+# stops: backing up everything would upload caches and disk images for hours.
+# A leading ~/ is expanded here, since restic doesn't.
+_x_backup_excludes() {
+    local list=$X_DIR/backup-excludes.txt line
+    if [[ ! -r $list ]]; then
+        _x_err "No list of what to leave out: ${list/#$HOME/~}"
+        _x_info "Start from the template: cp ${list/#$HOME/~}.example ${list/#$HOME/~}"
+        return 1
+    fi
+    xb_excludes=(--exclude-caches --exclude-if-present .nobackup)
+    for line in "${(@f)$(<$list)}"; do
+        line=${${line##[[:space:]]#}%%[[:space:]]#}
+        [[ -z $line || $line == \#* ]] && continue
+        xb_excludes+=(--exclude ${line/#\~\//$HOME/})
+    done
+}
+
+# restic's dry run as JSON, one line per new or changed file, then the summary.
+_x_backup_compare() {
+    _x_backup_run backup --dry-run --no-lock --json --verbose=2 \
+        --host ${X_BACKUP_HOST:-mac} $xb_excludes -- $sources 2>$tmp/errors |
+        jq -c 'select(.message_type == "summary" or
+            (.message_type == "verbose_status" and (.action == "new" or .action == "modified")
+             and (.data_size // 0) > 0))' >$tmp/changes || xb_rc=$?
+    # Unreadable files (3) are reported below; they don't make this a failure.
+    (( xb_rc == 3 )) || return xb_rc
+}
+
+# Reads what changed since the last snapshot and compares it with the
+# repository, but writes nothing there and doesn't check in.
+_x_backup_preview() {
+    if (( ! $+commands[jq] )); then
+        _x_err "x backup --dry-run needs jq (brew install jq)."
+        return 1
+    fi
+    _x_need_config X_BACKUP_SOURCES || return
+    local -a xb_excludes sources=(${~X_BACKUP_SOURCES})
+    _x_backup_excludes || return
+    _x_backup_settings || return
+    local tmp size file
+    local -i xb_rc=0        # not rc: _x_spin, which runs the comparison, has its own
+    tmp=$(mktemp -d) || return
+    {
+        _x_spin "Comparing ${(j:, :)${(@)sources/#$HOME/~}} with the last snapshot" _x_backup_compare || {
+            tail -n 5 $tmp/errors >&2
+            return 1
+        }
+        local -a sum=($(jq -r 'select(.message_type == "summary") |
+            .files_new, .files_changed, .data_added, .data_added_packed' $tmp/changes))
+        _x_heading "Would upload $(_x_bytes ${sum[4]:-0}) ($(_x_bytes ${sum[3]:-0}) before compression)"
+        print -r -- "  ${sum[1]:-0} new files, ${sum[2]:-0} changed"
+        print
+        _x_heading "Biggest files"
+        jq -rs 'map(select(.message_type == "verbose_status")) | sort_by(-.data_size)[:20][] |
+            "\(.data_size)\t\(.item)"' $tmp/changes |
+            while IFS=$'\t' read -r size file; do
+                print -r -- "  ${(l:10:)$(_x_bytes $size)}  ${file/#$HOME/~}"
+            done
+        (( xb_rc == 3 )) &&
+            _x_warn "Some files couldn't be read, so they aren't counted. Does this terminal have Full Disk Access?"
+        _x_info "Nothing was uploaded. Leave things out in ${X_DIR/#$HOME/~}/backup-excludes.txt"
+    } always {
+        rm -rf -- $tmp
+    }
+}
+
 _x_backup_now() {
     if (( $# )); then
         _x_help backup
         return
     fi
-    _x_backup_settings || return
     _x_need_config X_BACKUP_SOURCES || return
+    local -a xb_excludes sources=(${~X_BACKUP_SOURCES})
+    _x_backup_excludes || return
+    _x_backup_settings || return
     _x_spin "Listing installed software" _x_backup_inventory ||
         _x_warn "Couldn't write the software inventory; backing up without it."
-    local -a sources=(${~X_BACKUP_SOURCES}) excludes=(--exclude-caches --exclude-if-present .nobackup)
-    local e
-    for e in ${X_BACKUP_EXCLUDES[@]}; do
-        excludes+=(--exclude $e)
-    done
     local t0=$EPOCHREALTIME rc=0
-    _x_step "Backing up ${(j:, :)${sources/#$HOME/~}} to $X_BACKUP_REPO"
-    _x_backup_run backup --host ${X_BACKUP_HOST:-mac} $excludes -- $sources || rc=$?
+    _x_step "Backing up ${(j:, :)${(@)sources/#$HOME/~}} to $X_BACKUP_REPO"
+    _x_backup_run backup --host ${X_BACKUP_HOST:-mac} $xb_excludes -- $sources || rc=$?
     case $rc in
         0) ;;
         3) _x_warn "Some files couldn't be read (see above); the snapshot has the rest." ;;
@@ -221,6 +287,11 @@ _x_backup_check() {
     _x_backup_mark checked
     _x_ok "Repository verified."
 }
+
+if [[ $# == 1 && $1 == --dry-run ]]; then
+    _x_backup_preview
+    return
+fi
 
 local cmd=${1:-}
 (( $# )) && shift

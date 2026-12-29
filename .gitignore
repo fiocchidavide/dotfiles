@@ -23,6 +23,10 @@ x/.config/*
 # config.zsh.example is the versioned template.
 x/.config/x/config.zsh
 
+# What x backup leaves out of this Mac's backup (it says what's installed);
+# backup-excludes.txt.example is the versioned template.
+x/.config/x/backup-excludes.txt
+
 # And for vscode: VS Code keeps caches, history and workspace storage next to
 # its user config — only keybindings.json is versioned.
 vscode/Library/Application Support/Code/User/*

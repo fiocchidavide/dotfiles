@@ -59,14 +59,9 @@ X_BRAIN_DIR=""
 # client (x gdrive client new restic-mac; x gdrive -r restic-mac login).
 X_BACKUP_REPO="rclone:restic-mac:restic/mac"
 X_BACKUP_PASSWORD_REF="op://restic/mac/password"
-# What to back up, and patterns to leave out (restic --exclude syntax). The
-# whole home folder minus what can be re-created is the safe choice: backups
-# are for what you didn't know you'd need.
+# What to back up. What to leave out of it is listed in backup-excludes.txt
+# (see backup-excludes.txt.example).
 X_BACKUP_SOURCES=(~)
-X_BACKUP_EXCLUDES=(
-    ~/Library/Caches ~/Library/CloudStorage ~/.cache ~/.Trash
-    node_modules .venv __pycache__ .next target
-)
 X_BACKUP_HOST="mac"     # snapshots are grouped by this name
 # Optional: an Uptime Kuma push URL, checked in with after every backup.
 X_BACKUP_PUSH_REF="op://<vault>/<item>/url"

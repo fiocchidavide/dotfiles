@@ -1,0 +1,28 @@
+# What `x backup` leaves out: copy to `backup-excludes.txt` (git-ignored) next
+# to this file and make it yours:
+#
+#   cp ~/.config/x/backup-excludes.txt.example ~/.config/x/backup-excludes.txt
+#
+# One path or pattern per line (restic --exclude syntax); the rest of
+# X_BACKUP_SOURCES is backed up. Leaving out only what can be re-created is
+# the safe choice: backups are for what you didn't know you'd need.
+#   ~/Some/Folder    that folder or file (spaces are fine, no quotes)
+#   *                anything within one name;  /**/ any number of folders
+#   node_modules     no slash: anything with that name, anywhere
+# Lines starting with # are comments; a comment can't follow a path.
+# Try a change with: x backup --dry-run
+
+# Already in the cloud
+~/Library/CloudStorage
+
+# Caches and the Trash
+~/Library/Caches
+~/.cache
+~/.Trash
+
+# Build output and dependencies, in any project
+node_modules
+.venv
+__pycache__
+.next
+target

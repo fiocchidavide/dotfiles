@@ -408,7 +408,7 @@ _x_usage_info() {
         fi
         if [[ ${f[5]-} == shape ]]; then        # the shape: options only
             [[ $p == $want ]] || continue
-            for tok in ${(M)${=a//[\[\]|=]/ }:#-[A-Za-z]*}; do
+            for tok in ${(M)${=a//[\[\]|=]/ }:#(-|--)[A-Za-z]*}; do
                 (( ${opts[(Ie)$tok]} )) || opts+=$tok
             done
             while [[ $a =~ '\[(--?[A-Za-z][A-Za-z0-9-]*) [^]-][^]]*\]' ]]; do
@@ -428,7 +428,7 @@ _x_usage_info() {
         elif [[ $p == $want ]]; then
             [[ -z $a ]] && bare=1
             [[ ${a%% *} == ('<'*|'['[^-]*) ]] && pure=0
-            for tok in ${(M)${=a//[\[\]|=]/ }:#-[A-Za-z]*}; do
+            for tok in ${(M)${=a//[\[\]|=]/ }:#(-|--)[A-Za-z]*}; do
                 (( ${opts[(Ie)$tok]} )) || opts+=$tok
             done
             while [[ $a =~ '\[(--?[A-Za-z][A-Za-z0-9-]*) [^]-][^]]*\]' ]]; do
